@@ -105,6 +105,12 @@
   .td-num { font-weight:700; color:var(--navy); font-variant-numeric: tabular-nums; }
   .td-muted { color:var(--muted); font-size:.82rem; }
   .kpi-grid-3 { grid-template-columns:repeat(3,1fr); }
+  .lock-hint { font-size:.74rem; color:var(--muted); margin-top:4px; line-height:1.5; }
+  .lock-hint.warn { color:var(--orange); font-weight:600; }
+  .integ-group { margin-bottom:12px; padding:10px 12px; border-radius:10px; background:#f8fafc; border:1px solid var(--border); }
+  .integ-group.bad { background:#fff5f5; border-color:#f5c2c0; }
+  .integ-group h4 { font-size:.86rem; margin-bottom:6px; }
+  .integ-group ul { margin:0; padding-inline-start:18px; font-size:.78rem; color:var(--muted); line-height:1.7; }
   .pager { display:none; align-items:center; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; padding:10px 4px 2px; font-size:.8rem; color:var(--muted); }
   .pager .pg-nav { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
   .pager .pg-num { font-weight:700; color:var(--navy); padding:0 6px; white-space:nowrap; }
@@ -341,6 +347,7 @@
   <div class="hdr-title"><button class="menu-btn" id="menu-btn" onclick="toggleNav()" aria-label="القائمة">☰</button><h1>⚖️ مكتب <span>الشركاء</span></h1></div>
   <div style="display:flex;align-items:center;gap:18px">
     <span id="sync-ind" onclick="showPage('settings')" title="الحفظ على جوجل درايف" style="cursor:pointer;font-size:.8rem;font-weight:700;white-space:nowrap;color:#cbd5e1">☁️ غير مفعّل</span>
+    <button class="btn btn-accent btn-xs" id="sync-up-btn" style="display:none" onclick="syncNow()">⬆️ رفع</button>
     <button onclick="performUndo()" title="تراجع (Ctrl+Z)" style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:white;border-radius:8px;padding:7px 14px;cursor:pointer;font-family:'Tajawal',sans-serif;font-size:.82rem;font-weight:600;display:flex;align-items:center;gap:6px;">↩️<span class="bt"> تراجع</span></button>
     <button onclick="performRedo()" title="إعادة (Ctrl+Y)" style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:white;border-radius:8px;padding:7px 14px;cursor:pointer;font-family:'Tajawal',sans-serif;font-size:.82rem;font-weight:600;display:flex;align-items:center;gap:6px;">↪️<span class="bt"> إعادة</span></button>
     <div class="header-kpis">
@@ -404,6 +411,8 @@
       <div style="display:flex;gap:8px">
         <button class="btn btn-ghost btn-sm" onclick="printPage('clients')">🖨️ طباعة</button>
         <button class="btn btn-ghost btn-sm" onclick="exportClientsExcel()">📊 تصدير Excel</button>
+        <button class="btn btn-ghost btn-sm" id="btn-owing-toggle" onclick="toggleOwingFilter()">⚠️ مصاريف أكبر من الإيرادات</button>
+        <button class="btn btn-accent btn-sm" id="btn-owing-export" style="display:none" onclick="exportOwingExcel()">📊 تصدير القائمة Excel</button>
         <button class="btn btn-primary" onclick="openModal('modal-client')">+ إضافة عميل</button>
       </div>
     </div>
@@ -764,6 +773,12 @@
             <option value="edit">✏️ إدخال بيانات (الجهاز الأساسي)</option>
           </select>
         </div>
+        <div class="form-group"><label>طريقة الرفع (للجهاز الأساسي)</label>
+          <select id="sync-auto">
+            <option value="1">تلقائي — بعد كل تعديل</option>
+            <option value="0">يدوي — لما أضغط ⬆️ رفع</option>
+          </select>
+        </div>
       </div>
       <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn btn-primary" onclick="syncSaveCfg()">💾 حفظ إعدادات الربط</button>
@@ -771,6 +786,14 @@
       </div>
       <p id="sync-status-text" style="margin-top:12px;font-size:.84rem;color:var(--muted)">☁️ غير مفعّل</p>
       <p style="color:var(--muted);font-size:.76rem;margin-top:6px">⚠️ الرابط والمفتاح بيتحفظوا على الجهاز ده بس. متشاركهمش مع حد.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-bottom:20px;max-width:520px">
+    <div class="card-header"><h2>🧪 فحص سلامة البيانات</h2></div>
+    <div class="card-body">
+      <p style="color:var(--muted);font-size:.86rem;margin-bottom:12px">بيدوّر على قيود لعملاء محذوفين، تواريخ أو مبالغ غريبة، وتكرارات. للقراءة فقط ومبيغيّرش حاجة.</p>
+      <button class="btn btn-primary btn-sm" onclick="runIntegrityCheck()">🔍 افحص الآن</button>
+      <div id="integrity-result" style="margin-top:14px"></div>
     </div>
   </div>
 </div>
@@ -1258,7 +1281,8 @@ function logActivity(clientId, type, desc) {
 function getPartners() { return settings.partners || ['عبدالحميد','محمد','أميرة']; }
 
 // ═══════════════ HELPERS ═══════════════
-const egp = n => Number(n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})+' ج.م';
+// (4) كل الأرقام المعروضة تُقرَّب لأقرب رقم صحيح — القيم المخزّنة تفضل بالكسور زي ما هي
+const egp = n => { const r=Math.round(Number(n||0)); return (r===0?0:r).toLocaleString('ar-EG',{maximumFractionDigits:0})+' ج.م'; };
 const dateStr = d => d ? new Date(d).toLocaleDateString('ar-EG') : '-';
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 
@@ -1277,6 +1301,43 @@ function clientExpenses(cid) { const x=dataIdx(); return (x.expO[cid]||0)+(x.cou
 function ymOf(d){ const s=String(d||''); if(/^\d{4}-\d{2}/.test(s)) return {y:+s.slice(0,4),m:+s.slice(5,7)}; const x=new Date(d); return {y:x.getFullYear(),m:x.getMonth()+1}; }
 function byDateDesc(a,b){ const x=String(a.date||''), y=String(b.date||''); return y>x?1:(y<x?-1:0); }
 function clientBalance(c) { return Number(c.cost) - clientPaid(c.id); }
+
+// ═══════════════ (2) قفل الشهر: أي قيد بتاريخ داخل فترة مقفولة ═══════════════
+// يتسجّل بتاريخ أول يوم بعد الشهر المقفول، والتاريخ الفعلي يتكتب في الملاحظات.
+function applyMonthLock(date, notes, orig){
+  const lastTo = getLastClosureToDate();
+  if(!lastTo || !date || date > lastTo) return { date, notes, adjusted:false };
+  // تعديل قيد قديم تاريخه ما اتغيّرش وهو داخل شهر مقفول: ما نحرّكوش من مكانه، بس نطلب تأكيد
+  if(orig && orig.date === date) return { date, notes, adjusted:false, lockedEdit:true };
+  const newDate = addDays(lastTo, 1);
+  const newNotes = (notes ? notes + ' — ' : '') + 'التاريخ الفعلي: ' + date;
+  return { date:newDate, notes:newNotes, adjusted:true, origDate:date };
+}
+function monthLockConfirm(lock){
+  if(!lock.lockedEdit) return true;
+  return confirm('🔒 القيد ده تاريخه داخل شهر مقفول.\nتعديله هيغيّر أرقام الشهر المقفول (ومش هيتحرك من مكانه).\nمتأكد إنك عايز تعدّله؟');
+}
+function monthLockNotice(lock){
+  if(lock.adjusted) alert('⚠️ التاريخ المختار ('+dateStr(lock.origDate)+') يقع داخل شهر مقفول.\nسيتم تسجيل القيد بتاريخ '+dateStr(lock.date)+' وحفظ التاريخ الفعلي في الملاحظات.');
+}
+
+// ═══════════════ (6) تنبيه تكرار نفس البيانات ═══════════════
+function findDuplicateEntry(kind, rec, excludeId){
+  const norm = s => String(s||'').trim();
+  if(kind==='pay'){
+    return payments.find(p => p.id!==excludeId && p.clientId===rec.clientId && p.date===rec.date && Number(p.amount)===Number(rec.amount));
+  }
+  let arr = expenses;
+  if(kind==='cou') arr = councilExp;
+  else if(kind==='petty') arr = pettyCash;
+  return arr.find(e => e.id!==excludeId && norm(e.desc)===norm(rec.desc) && norm(e.clientId)===norm(rec.clientId) && e.date===rec.date && Number(e.amount)===Number(rec.amount));
+}
+function confirmIfDuplicate(kind, rec, excludeId){
+  const dup = findDuplicateEntry(kind, rec, excludeId);
+  if(!dup) return true;
+  const what = kind==='pay' ? 'إيراد بنفس العميل والتاريخ والمبلغ' : 'قيد بنفس البيان والعميل والتاريخ والمبلغ';
+  return confirm('⚠️ تنبيه تكرار: يوجد بالفعل '+what+' ('+dup.id+') بتاريخ '+dateStr(dup.date)+' بمبلغ '+egp(dup.amount)+'.\nهل تريد حفظ هذا القيد المكرر رغم ذلك؟');
+}
 
 // ═══════════════ تقسيم الصفوف على صفحات ═══════════════
 const PAGER = {};
@@ -1367,6 +1428,7 @@ function openModal(id) {
   }
   if(id==='modal-petty') document.getElementById('f-petty-date').value=todayISO();
   document.getElementById(id).classList.add('open');
+  refreshLockHints(); setTimeout(refreshLockHints,0);
 }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 document.querySelectorAll('.modal-backdrop').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.classList.remove('open'); }));
@@ -1870,11 +1932,15 @@ function savePayment(){
       return;
     }
   }
+  const lock=applyMonthLock(date, notes, editId?payments.find(r=>r.id===editId):null);
+  if(!monthLockConfirm(lock)) return;
+  if(!confirmIfDuplicate('pay',{clientId,date:lock.date,amount},editId)) return;
+  monthLockNotice(lock);
   if(editId){
     const p=payments.find(p=>p.id===editId);
-    if(p){p.clientId=clientId;p.amount=amount;p.date=date;p.method=method;p.notes=notes;}
+    if(p){p.clientId=clientId;p.amount=amount;p.date=lock.date;p.method=method;p.notes=lock.notes;}
   } else {
-    payments.push({id:'P'+nextPaymentId++,clientId,amount,date,method,notes});
+    payments.push({id:'P'+nextPaymentId++,clientId,amount,date:lock.date,method,notes:lock.notes});
   }
   save();
   document.getElementById('payment-edit-id').value='';
@@ -1915,11 +1981,15 @@ function saveExpense(){
       return;
     }
   }
+  const lock=applyMonthLock(date, notes, editId?expenses.find(r=>r.id===editId):null);
+  if(!monthLockConfirm(lock)) return;
+  if(!confirmIfDuplicate('exp',{desc,clientId,date:lock.date,amount},editId)) return;
+  monthLockNotice(lock);
   if(editId){
     const e=expenses.find(e=>e.id===editId);
-    if(e){e.desc=desc;e.clientId=clientId;e.amount=amount;e.date=date;e.type=type;e.notes=notes;}
+    if(e){e.desc=desc;e.clientId=clientId;e.amount=amount;e.date=lock.date;e.type=type;e.notes=lock.notes;}
   } else {
-    expenses.push({id:'E'+nextExpenseId++,desc,clientId,amount,date,type,notes});
+    expenses.push({id:'E'+nextExpenseId++,desc,clientId,amount,date:lock.date,type,notes:lock.notes});
   }
   save();
   document.getElementById('expense-edit-id').value='';
@@ -1960,11 +2030,15 @@ function saveCouncil(){
       return;
     }
   }
+  const lock=applyMonthLock(date, notes, editId?councilExp.find(r=>r.id===editId):null);
+  if(!monthLockConfirm(lock)) return;
+  if(!confirmIfDuplicate('cou',{desc,clientId,date:lock.date,amount},editId)) return;
+  monthLockNotice(lock);
   if(editId){
     const e=councilExp.find(e=>e.id===editId);
-    if(e){e.desc=desc;e.clientId=clientId;e.amount=amount;e.date=date;e.type=type;e.notes=notes;}
+    if(e){e.desc=desc;e.clientId=clientId;e.amount=amount;e.date=lock.date;e.type=type;e.notes=lock.notes;}
   } else {
-    councilExp.push({id:'CO'+nextCouncilId++,desc,clientId,amount,date,type,notes});
+    councilExp.push({id:'CO'+nextCouncilId++,desc,clientId,amount,date:lock.date,type,notes:lock.notes});
   }
   save();
   document.getElementById('council-edit-id').value='';
@@ -2131,9 +2205,13 @@ function buildRangeData(from,to){
   const councilTot=sum(expRows.filter(r=>r.kind==='المجمعة العشرية'));
   const petty=sum(expRows.filter(r=>r.kind==='نثريات'));
   const income=sum(pays);
+  // (3) إيراد الإشراف: دفعات العملاء اللي نوع خدمتهم فيها "اشراف"
+  const supIds=new Set(clients.filter(c=>normalizeAr(c.service).includes('اشراف')).map(c=>c.id));
+  const supIncome=sum(pays.filter(p=>supIds.has(p.clientId)));
+  const supCount=pays.filter(p=>supIds.has(p.clientId)).length;
   const expensesTotal=filesExp+councilTot+petty;
   const t={income,filesExp,councilTot,petty,expensesTotal,remaining:income-expensesTotal,
-           incomeCount:pays.length,expenseCount:expRows.length};
+           incomeCount:pays.length,expenseCount:expRows.length,supIncome,supCount};
 
   const group=(rows,keyFn,labelFn,extra)=>{
     const m={};
@@ -2209,7 +2287,7 @@ function renderRangeSummary(){
         <div class="kpi-icon">📥</div>
         <div class="kpi-label">إجمالي الإيرادات</div>
         <div class="kpi-value">${egp(t.income)}</div>
-        <div class="kpi-sub">${t.incomeCount} دفعة</div>
+        <div class="kpi-sub">${t.incomeCount} دفعة<br><span style="font-size:.68rem">منها إيراد الإشراف: <strong>${egp(t.supIncome||0)}</strong> (${t.supCount||0} دفعة)</span></div>
       </div>
       <div class="kpi" style="--kpi-color:#c0392b">
         <div class="kpi-icon">📤</div>
@@ -2288,18 +2366,72 @@ function exportRangeExcel(){
   XLSX.writeFile(wb,`تقرير_فترة_${from}_إلى_${to}.xlsx`);
 }
 
+// ═══════════════ (5) عملاء مصاريفهم أكبر من إيراداتهم ═══════════════
+let owingOnly=false;
+function getOwingRows(rows){
+  return rows.filter(c=>clientExpenses(c.id)>clientPaid(c.id));
+}
+function toggleOwingFilter(){
+  owingOnly=!owingOnly;
+  const b=document.getElementById('btn-owing-toggle');
+  if(b){ b.classList.toggle('btn-warning',owingOnly); b.classList.toggle('btn-ghost',!owingOnly); }
+  const x=document.getElementById('btn-owing-export'); if(x) x.style.display=owingOnly?'':'none';
+  pgReset('clients');
+}
+function refreshLockHints(){
+  const lastTo = getLastClosureToDate();
+  ['f-pay-date','f-exp-date','f-cou-date','f-petty-date'].forEach(id=>{
+    const inp = document.getElementById(id); if(!inp) return;
+    let hint = document.getElementById(id+'-lock');
+    if(!hint){ hint = document.createElement('div'); hint.id = id+'-lock'; inp.insertAdjacentElement('afterend', hint); }
+    if(!lastTo){ hint.style.display = 'none'; return; }
+    const locked = inp.value && inp.value <= lastTo;
+    hint.className = 'lock-hint' + (locked ? ' warn' : '');
+    hint.style.display = '';
+    hint.textContent = locked
+      ? '🔒 التاريخ ده داخل شهر مقفول (لحد '+dateStr(lastTo)+'). القيد الجديد هيتسجل بتاريخ '+dateStr(addDays(lastTo,1))+' والتاريخ الفعلي في الملاحظات، وتعديل قيد قديم بيطلب تأكيد.'
+      : '🔒 آخر شهر مقفول: لحد '+dateStr(lastTo);
+  });
+}
+document.addEventListener('change', e=>{ if(e.target && /^f-(pay|exp|cou|petty)-date$/.test(e.target.id)) refreshLockHints(); });
+
+function filteredClientRows(){
+  const q=(document.getElementById('client-search').value||'').toLowerCase();
+  const svcFilter=document.getElementById('client-service-filter').value;
+  const adrFilter=document.getElementById('client-address-filter').value;
+  return clients.filter(c=>c.status!=='تم').filter(c=>{
+    if(q&&!c.name.toLowerCase().includes(q)&&!c.id.toLowerCase().includes(q)&&!(c.service||'').toLowerCase().includes(q))return false;
+    if(svcFilter&&c.service!==svcFilter)return false;
+    if(adrFilter&&(c.address||'')!==adrFilter)return false;
+    return true;
+  });
+}
+function currentOwingClients(){ return getOwingRows(filteredClientRows()); }
+function exportOwingExcel(){
+  if(typeof XLSX==='undefined'){ alert('مكتبة الإكسيل غير متاحة حالياً (محتاجة اتصال بالإنترنت).'); return; }
+  const rows=currentOwingClients();
+  if(!rows.length){ alert('لا يوجد عملاء مصاريفهم أكبر من إيراداتهم حالياً.'); return; }
+  const header=['الكود','الاسم','العنوان','نوع الخدمة','الإيرادات (المدفوع)','المصاريف','الفرق (مصاريف زائدة)'];
+  const data=[header, ...rows.map(c=>{
+    const paid=clientPaid(c.id), exp=clientExpenses(c.id);
+    return [c.id, c.name||'', c.address||'', c.service||'', paid, exp, exp-paid];
+  })];
+  const totP=rows.reduce((s,c)=>s+clientPaid(c.id),0);
+  const totE=rows.reduce((s,c)=>s+clientExpenses(c.id),0);
+  data.push([]);
+  data.push(['','','','الإجمالي',totP,totE,totE-totP]);
+  downloadWorkbookSheet('مصاريف أكبر من الإيرادات', data, 'عملاء_مصاريف_أكبر_من_الإيرادات_'+todayISO()+'.xlsx');
+}
+
 // ═══════════════ RENDER CLIENTS ═══════════════
 function renderClients(){
   const q=(document.getElementById('client-search').value||'').toLowerCase();
   const svcFilter=document.getElementById('client-service-filter').value;
   const adrFilter=document.getElementById('client-address-filter').value;
   const activeClients=clients.filter(c=>c.status!=='تم');
-  const filtered=activeClients.filter(c=>{
-    if(q&&!c.name.toLowerCase().includes(q)&&!c.id.toLowerCase().includes(q)&&!(c.service||'').toLowerCase().includes(q))return false;
-    if(svcFilter&&c.service!==svcFilter)return false;
-    if(adrFilter&&(c.address||'')!==adrFilter)return false;
-    return true;
-  });
+  let filtered=filteredClientRows();
+  // (5) وضع "مصاريف أكبر من الإيرادات": يعرض بس العملاء اللي مصاريفهم > إيراداتهم
+  if(owingOnly) filtered=getOwingRows(filtered);
   document.getElementById('clients-empty').style.display=activeClients.length===0?'block':'none';
   const pg=paginate('clients',filtered);
   document.getElementById('clients-tbody').innerHTML=pg.rows.map((c,idx)=>{
@@ -2575,11 +2707,15 @@ function savePetty(){
   const type=document.getElementById('f-petty-type').value;
   const notes=document.getElementById('f-petty-notes').value.trim();
   if(!desc||!amount||!date){alert('يرجى ملء الحقول المطلوبة');return;}
+  const lock=applyMonthLock(date, notes, editId?pettyCash.find(r=>r.id===editId):null);
+  if(!monthLockConfirm(lock)) return;
+  if(!confirmIfDuplicate('petty',{desc,clientId:'',date:lock.date,amount},editId)) return;
+  monthLockNotice(lock);
   if(editId){
     const e=pettyCash.find(e=>e.id===editId);
-    if(e){e.desc=desc;e.amount=amount;e.date=date;e.type=type;e.notes=notes;}
+    if(e){e.desc=desc;e.amount=amount;e.date=lock.date;e.type=type;e.notes=lock.notes;}
   } else {
-    pettyCash.push({id:'PY'+nextPettyId++,desc,amount,date,type,notes});
+    pettyCash.push({id:'PY'+nextPettyId++,desc,amount,date:lock.date,type,notes:lock.notes});
   }
   save();
   document.getElementById('petty-edit-id').value='';
@@ -2803,13 +2939,30 @@ function exportData(){
   a.download='مكتب_الشركاء_backup_'+todayISO()+'.json';
   a.click();
 }
+// (1) تنزيل نسخة احتياطية تلقائية من البيانات الحالية قبل أي استيراد
+function downloadAutoBackup(reason){
+  try{
+    const data={clients,payments,expenses,councilExp,profits,pettyCash,distributions,activityLogs,settings,nextClientId,nextPaymentId,nextExpenseId,nextCouncilId,nextProfitId,nextPettyId,nextDistId,exportDate:new Date().toISOString()};
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download='نسخة_احتياطية_تلقائية_'+(reason||'قبل_الاستيراد')+'_'+todayISO()+'.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+    return true;
+  }catch(err){ console.warn('auto backup failed', err); return false; }
+}
 function importData(e){
   const file=e.target.files[0];if(!file)return;
   const r=new FileReader();
   r.onload=ev=>{
     try{
       const d=JSON.parse(ev.target.result);
-      if(!confirm('سيتم استبدال البيانات الحالية. متأكد؟'))return;
+      if(!confirm('سيتم استبدال البيانات الحالية، وسيتم أولاً تنزيل نسخة احتياطية تلقائية من بياناتك الحالية. متأكد؟'))return;
+      if(!downloadAutoBackup('قبل_الاستيراد')){ alert('❌ تعذّر تنزيل النسخة الاحتياطية، فتم إلغاء الاستيراد حفاظاً على بياناتك الحالية.'); return; }
       clients=d.clients||[];payments=d.payments||[];expenses=d.expenses||[];
       councilExp=d.councilExp||[];profits=d.profits||[];activityLogs=d.activityLogs||[];
       pettyCash=d.pettyCash||[];distributions=d.distributions||[];
@@ -2817,8 +2970,10 @@ function importData(e){
       nextClientId=d.nextClientId||1;nextPaymentId=d.nextPaymentId||1;
       nextExpenseId=d.nextExpenseId||1;nextCouncilId=d.nextCouncilId||1;
       nextProfitId=d.nextProfitId||1;nextPettyId=d.nextPettyId||1;nextDistId=d.nextDistId||1;
-      save();loadSettingsForm();populateYears();populateServiceFilter();renderAll();
+      syncHold=true; try{ save(); } finally { syncHold=false; }
+      loadSettingsForm();populateYears();populateServiceFilter();renderAll();
       alert('✅ تم الاستيراد بنجاح');
+      syncAfterImport();
     }catch{alert('❌ الملف غير صالح');}
   };
   r.readAsText(file);
@@ -2992,13 +3147,15 @@ function importExcelBulk(e){
   reader.onload=function(ev){
     try{
       const wb = XLSX.read(ev.target.result, {type:'array', cellDates:true});
-      if(!confirm('سيتم إضافة بيانات ملف الإكسيل إلى البيانات الحالية (بدون حذف أي شيء موجود). متابعة؟')){ e.target.value=''; return; }
+      if(!confirm('سيتم إضافة بيانات ملف الإكسيل إلى البيانات الحالية (بدون حذف أي شيء موجود)، وسيتم أولاً تنزيل نسخة احتياطية تلقائية من بياناتك. متابعة؟')){ e.target.value=''; return; }
+      if(!downloadAutoBackup('قبل_استيراد_إكسيل')){ alert('❌ تعذّر تنزيل النسخة الاحتياطية، فتم إلغاء الاستيراد حفاظاً على بياناتك الحالية.'); e.target.value=''; return; }
 
       const nameToId = {};
       clients.forEach(c=>{ nameToId[normalizeAr(c.name)] = c.id; });
 
       const summary = {clients:0, payments:0, expenses:0, councilExp:0, pettyCash:0};
       const skipped = [];
+      const dupIds = [];
 
       let sheetInfos = wb.SheetNames.map(name=>{
         const ws = wb.Sheets[name];
@@ -3049,7 +3206,8 @@ function importExcelBulk(e){
               clientId=nameToId[normalizeAr(cname)]||'';
               if(!clientId){ skipped.push(`إيراد تم تجاهله - عميل غير موجود: "${cname}"`); return; }
             }
-            payments.push({id:'P'+nextPaymentId++, clientId, amount, date:dateStr, method:String(get(row,'method')||'').trim(), notes:String(get(row,'notes')||'').trim()});
+            const lk=applyMonthLock(dateStr, String(get(row,'notes')||'').trim()); if(lk.adjusted) summary.locked=(summary.locked||0)+1;
+            { const rec={id:'P'+nextPaymentId++, clientId, amount, date:lk.date, method:String(get(row,'method')||'').trim(), notes:lk.notes}; if(findDuplicateEntry('pay',rec,rec.id)) dupIds.push(rec.id); payments.push(rec); }
             summary.payments++;
           } else if(info.def.type==='expenses'){
             const amount=parseFloat(get(row,'amount'))||0;
@@ -3061,7 +3219,8 @@ function importExcelBulk(e){
               clientId=nameToId[normalizeAr(cname)]||'';
               if(!clientId){ skipped.push(`مصروف تم تجاهله - عميل غير موجود: "${cname}"`); return; }
             }
-            expenses.push({id:'E'+nextExpenseId++, desc:String(get(row,'desc')||'').trim(), clientId, amount, date:dateStr, type:String(get(row,'type')||'').trim()||'مصروف عام', notes:String(get(row,'notes')||'').trim()});
+            const lk=applyMonthLock(dateStr, String(get(row,'notes')||'').trim()); if(lk.adjusted) summary.locked=(summary.locked||0)+1;
+            { const rec={id:'E'+nextExpenseId++, desc:String(get(row,'desc')||'').trim(), clientId, amount, date:lk.date, type:String(get(row,'type')||'').trim()||'مصروف عام', notes:lk.notes}; if(findDuplicateEntry('exp',rec,rec.id)) dupIds.push(rec.id); expenses.push(rec); }
             summary.expenses++;
           } else if(info.def.type==='councilExp'){
             const amount=parseFloat(get(row,'amount'))||0;
@@ -3069,21 +3228,37 @@ function importExcelBulk(e){
             if(!amount||!dateStr){ skipped.push(`صف تم تجاهله في "${info.name}" (المبلغ أو التاريخ ناقص)`); return; }
             const cname=String(get(row,'clientName')||'').trim();
             const clientId = cname ? (nameToId[normalizeAr(cname)]||'') : '';
-            councilExp.push({id:'CO'+nextCouncilId++, desc:String(get(row,'desc')||'').trim(), clientId, amount, date:dateStr, type:String(get(row,'type')||'').trim()||'أخرى', notes:String(get(row,'notes')||'').trim()});
+            const lk=applyMonthLock(dateStr, String(get(row,'notes')||'').trim()); if(lk.adjusted) summary.locked=(summary.locked||0)+1;
+            { const rec={id:'CO'+nextCouncilId++, desc:String(get(row,'desc')||'').trim(), clientId, amount, date:lk.date, type:String(get(row,'type')||'').trim()||'أخرى', notes:lk.notes}; if(findDuplicateEntry('cou',rec,rec.id)) dupIds.push(rec.id); councilExp.push(rec); }
             summary.councilExp++;
           } else if(info.def.type==='pettyCash'){
             const amount=parseFloat(get(row,'amount'))||0;
             const dateStr=excelDateToStr(get(row,'date'));
             if(!amount||!dateStr){ skipped.push(`صف تم تجاهله في "${info.name}" (المبلغ أو التاريخ ناقص)`); return; }
-            pettyCash.push({id:'PY'+nextPettyId++, desc:String(get(row,'desc')||'').trim(), amount, date:dateStr, type:String(get(row,'type')||'').trim()||'مصروف عام', notes:String(get(row,'notes')||'').trim()});
+            const lk=applyMonthLock(dateStr, String(get(row,'notes')||'').trim()); if(lk.adjusted) summary.locked=(summary.locked||0)+1;
+            { const rec={id:'PY'+nextPettyId++, desc:String(get(row,'desc')||'').trim(), amount, date:lk.date, type:String(get(row,'type')||'').trim()||'مصروف عام', notes:lk.notes}; if(findDuplicateEntry('petty',rec,rec.id)) dupIds.push(rec.id); pettyCash.push(rec); }
             summary.pettyCash++;
           }
         });
       });
 
+      if(dupIds.length){
+        const dropDup=confirm('⚠️ تم رصد '+dupIds.length+' قيد محتمل التكرار في الملف (نفس العميل/البيان والتاريخ والمبلغ موجود قبل كده).\n\nموافق = تخطي المكرر (يتحذف من اللي اتضاف الآن)\nإلغاء = إبقاؤه');
+        if(dropDup){
+          const S=new Set(dupIds), b4={p:payments.length,e:expenses.length,c:councilExp.length,y:pettyCash.length};
+          payments=payments.filter(x=>!S.has(x.id)); expenses=expenses.filter(x=>!S.has(x.id));
+          councilExp=councilExp.filter(x=>!S.has(x.id)); pettyCash=pettyCash.filter(x=>!S.has(x.id));
+          summary.payments-=b4.p-payments.length; summary.expenses-=b4.e-expenses.length;
+          summary.councilExp-=b4.c-councilExp.length; summary.pettyCash-=b4.y-pettyCash.length;
+          summary.dupSkipped=dupIds.length;
+        } else { summary.dupKept=dupIds.length; }
+      }
       save(); loadSettingsForm(); populateYears(); populateServiceFilter(); renderAll();
 
       let msg = `✅ تم الاستيراد من ملف الإكسيل:\nعملاء جدد: ${summary.clients}\nإيرادات: ${summary.payments}\nمصروفات: ${summary.expenses}\nمصاريف مجمعة: ${summary.councilExp}\nنثريات: ${summary.pettyCash}`;
+      if(summary.dupSkipped) msg += `\n🧾 تم تخطي ${summary.dupSkipped} قيد مكرر.`;
+      if(summary.dupKept) msg += `\n⚠️ ${summary.dupKept} قيد محتمل التكرار اتضافوا برضه.`;
+      if(summary.locked) msg += `\n🔒 ${summary.locked} قيد كان تاريخه داخل شهر مقفول — اتسجّل بتاريخ أول يوم مفتوح والتاريخ الفعلي في الملاحظات.`;
       if(skipped.length){
         msg += `\n\n⚠️ تم تجاهل ${skipped.length} حالة:\n` + skipped.slice(0,15).join('\n') + (skipped.length>15?`\n... و${skipped.length-15} أخرى`:'');
       }
@@ -3097,9 +3272,59 @@ function importExcelBulk(e){
   reader.readAsArrayBuffer(file);
 }
 
+// ═══════════════ فحص سلامة البيانات (قراءة فقط) ═══════════════
+function runIntegrityCheck(){
+  const groups = [];
+  const push = (title, items, bad) => { if(items.length) groups.push({ title, items, bad:!!bad }); };
+  const idSet = new Set(clients.map(c=>c.id));
+  const today = todayISO();
+  const maxDate = addDays(today, 366);
+  const tabs = [['إيراد',payments,true],['مصروف',expenses,true],['مصروف مجمع',councilExp,true],['نثرية',pettyCash,false]];
+  const lbl = (k,r) => k+' '+r.id+' — '+(r.date?dateStr(r.date):'بدون تاريخ')+' — '+egp(r.amount);
+
+  const orphans=[], badDates=[], badAmts=[], dupIdsFound=[], dupEntries=[];
+  tabs.forEach(([k,arr,hasClient])=>{
+    const seen = new Map();
+    arr.forEach(r=>{
+      if(hasClient && r.clientId && !idSet.has(r.clientId)) orphans.push(lbl(k,r)+' — عميل غير موجود ('+r.clientId+')');
+      if(!r.date || !/^\d{4}-\d{2}-\d{2}$/.test(r.date) || r.date < '2000-01-01' || r.date > maxDate) badDates.push(lbl(k,r));
+      if(!(Number(r.amount) > 0)) badAmts.push(lbl(k,r));
+      seen.set(r.id,(seen.get(r.id)||0)+1);
+    });
+    seen.forEach((n,id)=>{ if(n>1) dupIdsFound.push(k+' — الكود '+id+' متكرر '+n+' مرات'); });
+    const groupsMap = new Map();
+    arr.forEach(r=>{
+      const key=[r.clientId||'', k==='إيراد'?'':String(r.desc||'').trim(), r.date, Number(r.amount)].join('|');
+      (groupsMap.get(key)||groupsMap.set(key,[]).get(key)).push(r);
+    });
+    groupsMap.forEach(list=>{ if(list.length>1) dupEntries.push(k+' — '+list.map(x=>x.id).join('، ')+' — '+dateStr(list[0].date)+' — '+egp(list[0].amount)); });
+  });
+  push('قيود لعميل غير موجود', orphans, true);
+  push('قيود بتاريخ ناقص أو غريب', badDates, true);
+  push('قيود مبلغها صفر أو سالب', badAmts, false);
+  push('أكواد قيود مكررة', dupIdsFound, true);
+  push('قيود محتمل تكرارها (نفس العميل/البيان والتاريخ والمبلغ)', dupEntries, false);
+
+  const cid = new Map(), cname = new Map();
+  clients.forEach(c=>{ cid.set(c.id,(cid.get(c.id)||0)+1); const k=normalizeAr(c.name); (cname.get(k)||cname.set(k,[]).get(k)).push(c); });
+  const dupC=[]; cid.forEach((n,id)=>{ if(n>1) dupC.push('الكود '+id+' متكرر '+n+' مرات'); });
+  cname.forEach(list=>{ if(list.length>1 && list[0].name) dupC.push('الاسم «'+list[0].name+'» عند '+list.map(x=>x.id).join('، ')); });
+  push('عملاء مكررين', dupC, false);
+
+  const over = clients.filter(c=>Number(c.cost)>0 && clientPaid(c.id) > Number(c.cost)).map(c=>c.id+' — '+c.name+' — دفع '+egp(clientPaid(c.id))+' من '+egp(c.cost));
+  push('عملاء دفعوا أكتر من المتفق عليه', over, false);
+
+  const box = document.getElementById('integrity-result');
+  if(!groups.length){ box.innerHTML = '<div class="integ-group">✅ مفيش مشاكل ظاهرة في البيانات.</div>'; return; }
+  box.innerHTML = groups.map(g=>'<div class="integ-group'+(g.bad?' bad':'')+'"><h4>'+(g.bad?'❌':'⚠️')+' '+g.title+' ('+g.items.length+')</h4><ul>'+
+    g.items.slice(0,8).map(x=>'<li>'+escHtml(x)+'</li>').join('')+
+    (g.items.length>8?'<li>... و'+(g.items.length-8)+' أخرى</li>':'')+'</ul></div>').join('')+
+    '<p style="font-size:.74rem;color:var(--muted)">الفحص للقراءة فقط ومبيغيّرش أي بيانات.</p>';
+}
+
 // ═══════════════ GOOGLE DRIVE SYNC (Apps Script) ═══════════════
-const SK = { url:'mkb_sync_url', key:'mkb_sync_key', mode:'mkb_sync_mode', ver:'mkb_sync_ver', time:'mkb_sync_time', dirty:'mkb_sync_dirty' };
-let syncApplying = false, syncBusy = false, syncPending = false, syncTimer = null;
+const SK = { url:'mkb_sync_url', key:'mkb_sync_key', mode:'mkb_sync_mode', ver:'mkb_sync_ver', time:'mkb_sync_time', dirty:'mkb_sync_dirty', auto:'mkb_sync_auto', pending:'mkb_sync_pending' };
+let syncApplying = false, syncBusy = false, syncPending = false, syncTimer = null, syncHold = false;
 
 function syncCfg(){
   return {
@@ -3111,19 +3336,24 @@ function syncCfg(){
 function syncEnabled(){ const c = syncCfg(); return !!(c.url && c.key); }
 function syncTimeText(){ return new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}); }
 
+function syncAutoOn(){ return (localStorage.getItem(SK.auto)||'1') !== '0'; }
+function syncPendingCount(){ return Number(localStorage.getItem(SK.pending)||0); }
 function setSyncStatus(state, msg){
   const map = {
     off:   ['☁️ غير مفعّل',      '#cbd5e1'],
     ok:    ['☁️ تم الحفظ',       '#86efac'],
     busy:  ['⏳ جاري المزامنة',   '#fde68a'],
     error: ['⚠️ تعذّر الاتصال',   '#fca5a5'],
-    view:  ['👁️ متابعة فقط',     '#93c5fd']
+    view:  ['👁️ متابعة فقط',     '#93c5fd'],
+    pending:['🔶 '+syncPendingCount()+' تعديل لم يُرفع', '#fdba74']
   };
   const m = map[state] || map.off;
   const el = document.getElementById('sync-ind');
   if(el){ el.textContent = m[0]; el.style.color = m[1]; el.title = msg || ''; }
   const st = document.getElementById('sync-status-text');
   if(st) st.textContent = m[0] + (msg ? ' — ' + msg : '');
+  const ub = document.getElementById('sync-up-btn');
+  if(ub) ub.style.display = (syncEnabled() && syncCfg().mode==='edit' && syncPendingCount()>0) ? '' : 'none';
 }
 
 async function syncApi(body){
@@ -3174,6 +3404,7 @@ function syncApplyRemote(r){
   syncApplyData(r.data);
   localStorage.setItem(SK.ver, String(r.version));
   localStorage.setItem(SK.dirty, '0');
+  localStorage.setItem(SK.pending, '0');
   localStorage.setItem(SK.time, new Date().toISOString());
   if(syncCfg().mode === 'edit') setSyncStatus('ok', 'تم تحميل نسخة الدرايف ' + syncTimeText());
   else setSyncStatus('view', 'آخر تحديث ' + syncTimeText());
@@ -3187,12 +3418,17 @@ function syncScheduleUpload(){
     return;
   }
   localStorage.setItem(SK.dirty, '1');
+  localStorage.setItem(SK.pending, String(syncPendingCount()+1));
+  if(syncHold || !syncAutoOn()){
+    setSyncStatus('pending', syncHold ? 'في انتظار قرارك' : 'الرفع يدوي — اضغط ⬆️ رفع');
+    return;
+  }
   clearTimeout(syncTimer);
   syncTimer = setTimeout(()=>{ syncTimer = null; syncUpload(false); }, 2000);
   setSyncStatus('busy', 'في انتظار الحفظ');
 }
 
-async function syncUpload(force){
+async function syncUpload(force, backup){
   if(!syncEnabled() || syncCfg().mode !== 'edit') return;
   if(syncBusy){ syncPending = true; return; }
   syncBusy = true;
@@ -3203,11 +3439,13 @@ async function syncUpload(force){
       action: 'put',
       data: syncSnapshot(),
       baseVersion: Number(localStorage.getItem(SK.ver)||0),
-      force: !!force
+      force: !!force,
+      backup: !!backup
     });
     if(r && r.ok){
       localStorage.setItem(SK.ver, String(r.version));
       localStorage.setItem(SK.dirty, '0');
+      localStorage.setItem(SK.pending, '0');
       localStorage.setItem(SK.time, new Date().toISOString());
       setSyncStatus('ok', 'آخر حفظ ' + syncTimeText());
     } else if(r && r.error === 'conflict'){
@@ -3222,7 +3460,7 @@ async function syncUpload(force){
     syncBusy = false;
   }
   if(conflict){ await syncResolveConflict(); return; }
-  if(syncPending){ syncPending = false; syncScheduleUpload(); }
+  if(syncPending){ syncPending = false; if(syncAutoOn()) syncScheduleUpload(); }
 }
 
 async function syncResolveConflict(){
@@ -3235,7 +3473,7 @@ async function syncResolveConflict(){
   else await syncUpload(true);
 }
 
-async function syncPull(forceApply){
+async function syncPull(forceApply, manual){
   if(!syncEnabled()) return;
   setSyncStatus('busy', 'جاري التحميل');
   try{
@@ -3260,7 +3498,10 @@ async function syncPull(forceApply){
     // وضع الإدخال
     const dirty = localStorage.getItem(SK.dirty) === '1';
     if(r.version === localVer){
-      if(dirty) await syncUpload(false);
+      if(dirty){
+        if(!syncAutoOn() && !manual) setSyncStatus('pending', 'الرفع يدوي — اضغط ⬆️ رفع');
+        else await syncUpload(false);
+      }
       else setSyncStatus('ok', 'محدّث ' + syncTimeText());
       return;
     }
@@ -3288,6 +3529,7 @@ async function syncSaveCfg(){
   const url = document.getElementById('sync-url').value.trim();
   const key = document.getElementById('sync-key').value;
   const mode = document.getElementById('sync-mode').value;
+  const auto = document.getElementById('sync-auto').value;
   if(url && !/^https:\/\/script\.google\.com\/.+\/exec/.test(url)){
     alert('❌ الرابط لازم يبدأ بـ https://script.google.com وينتهي بـ /exec');
     return;
@@ -3296,6 +3538,7 @@ async function syncSaveCfg(){
   localStorage.setItem(SK.url, url);
   localStorage.setItem(SK.key, key);
   localStorage.setItem(SK.mode, mode);
+  localStorage.setItem(SK.auto, auto);
   if(!syncEnabled()){ setSyncStatus('off', 'اربط من الإعدادات'); return; }
   showUndoToast('✅ تم حفظ إعدادات الربط');
   await syncPull(false);
@@ -3304,7 +3547,17 @@ async function syncSaveCfg(){
 async function syncNow(){
   if(!syncEnabled()){ alert('اكتب الرابط والمفتاح السري الأول واضغط حفظ إعدادات الربط'); return; }
   if(syncCfg().mode === 'edit') localStorage.setItem(SK.dirty, '1');
-  await syncPull(false);
+  await syncPull(false, true);
+}
+function syncAfterImport(){
+  if(!syncEnabled() || syncCfg().mode !== 'edit') return;
+  if(confirm('✅ تم الاستيراد على هذا الجهاز.\n\nهل ترفع البيانات المستوردة على الدرايف الآن؟\n(هتستبدل ملف الدرايف الحالي، وبيتعمل منه نسخة احتياطية قبلها)\n\nموافق = رفع الآن\nإلغاء = تفضل على الجهاز بس، والرفع هيتحول لـ «يدوي»')){
+    syncUpload(false, true);
+  } else {
+    localStorage.setItem(SK.auto, '0');
+    const s = document.getElementById('sync-auto'); if(s) s.value = '0';
+    setSyncStatus('pending', 'الرفع يدوي — اضغط ⬆️ رفع');
+  }
 }
 
 function syncInit(){
@@ -3312,11 +3565,13 @@ function syncInit(){
   const u = document.getElementById('sync-url'); if(u) u.value = c.url;
   const k = document.getElementById('sync-key'); if(k) k.value = c.key;
   const m = document.getElementById('sync-mode'); if(m) m.value = c.mode;
+  const a = document.getElementById('sync-auto'); if(a) a.value = syncAutoOn() ? '1' : '0';
   if(syncEnabled()) syncPull(false); else setSyncStatus('off', 'اربط من الإعدادات');
   setInterval(()=>{ if(!document.hidden) syncPoll(); }, 120000);
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) syncPoll(); });
   window.addEventListener('beforeunload', e=>{
-    if(syncEnabled() && syncCfg().mode === 'edit' && (syncTimer || syncBusy)){ e.preventDefault(); e.returnValue = ''; }
+    if(syncEnabled() && syncCfg().mode === 'edit' &&
+       (syncTimer || syncBusy || (syncPendingCount()>0 && localStorage.getItem(SK.dirty)==='1'))){ e.preventDefault(); e.returnValue = ''; }
   });
 }
 
