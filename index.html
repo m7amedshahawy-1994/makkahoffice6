@@ -256,6 +256,7 @@
   .detail-toggle-wrap { display:flex; align-items:center; gap:8px; margin:0 0 14px; }
   .detail-toggle-wrap label { font-size:.85rem; color:var(--muted); cursor:pointer; user-select:none; }
   .detail-section { transition:all .2s; }
+  .detail-section > * { min-width:0; }
 
   /* ── SEARCH in partners ── */
   .partners-search { padding:7px 12px; border:1.5px solid var(--border); border-radius:8px; font-family:'Tajawal',sans-serif; font-size:.88rem; outline:none; min-width:200px; }
@@ -1824,8 +1825,8 @@ function viewClientDetail(id) {
       <div class="kpi" style="--kpi-color:var(--orange);padding:14px"><div class="kpi-label">المصاريف</div><div class="kpi-value" style="font-size:1rem">${egp(cexp)}</div></div>
       <div class="kpi" style="--kpi-color:${rem>0?'var(--red)':'var(--green)'};padding:14px"><div class="kpi-label">الباقي</div><div class="kpi-value" style="font-size:1rem">${egp(rem)}</div></div>
     </div>
-    ${cpays.length?`<h4 style="margin-bottom:10px;color:var(--navy)">الإيرادات (${cpays.length})</h4><table style="width:100%;font-size:.88rem;border-collapse:collapse"><thead><tr style="background:var(--navy);color:white"><th style="padding:8px 12px">التاريخ</th><th style="padding:8px 12px">المبلغ</th><th style="padding:8px 12px">الطريقة</th><th style="padding:8px 12px">ملاحظات</th><th style="padding:8px 12px">إجراء</th></tr></thead><tbody>${cpays.map(p=>`<tr style="border-bottom:1px solid #eef2f7"><td style="padding:8px 12px">${dateStr(p.date)}</td><td style="padding:8px 12px;font-weight:700;color:var(--green)">${egp(p.amount)}</td><td style="padding:8px 12px">${p.method||'-'}</td><td style="padding:8px 12px;color:var(--muted)">${p.notes||'-'}</td><td style="padding:8px 12px"><button class="btn btn-ghost btn-sm" onclick="editPayment('${p.id}')">✏️</button></td></tr>`).join('')}</tbody></table>`:''}
-    ${cexps.length?`<h4 style="margin:16px 0 10px;color:var(--navy)">المصاريف (${cexps.length})</h4><table style="width:100%;font-size:.88rem;border-collapse:collapse"><thead><tr style="background:var(--navy);color:white"><th style="padding:8px 12px">التاريخ</th><th style="padding:8px 12px">البيان</th><th style="padding:8px 12px">المبلغ</th><th style="padding:8px 12px">النوع</th></tr></thead><tbody>${cexps.map(e=>`<tr style="border-bottom:1px solid #eef2f7"><td style="padding:8px 12px">${dateStr(e.date)}</td><td style="padding:8px 12px">${e.desc}</td><td style="padding:8px 12px;font-weight:700;color:var(--red)">${egp(e.amount)}</td><td style="padding:8px 12px">${e.type||'-'}</td></tr>`).join('')}</tbody></table>`:''}
+    ${cpays.length?`<h4 style="margin-bottom:10px;color:var(--navy)">الإيرادات (${cpays.length})</h4><div class="table-wrap"><table style="width:100%;font-size:.88rem;border-collapse:collapse"><thead><tr style="background:var(--navy);color:white"><th style="padding:8px 12px">التاريخ</th><th style="padding:8px 12px">المبلغ</th><th style="padding:8px 12px">الطريقة</th><th style="padding:8px 12px">ملاحظات</th><th style="padding:8px 12px">إجراء</th></tr></thead><tbody>${cpays.map(p=>`<tr style="border-bottom:1px solid #eef2f7"><td style="padding:8px 12px">${dateStr(p.date)}</td><td style="padding:8px 12px;font-weight:700;color:var(--green)">${egp(p.amount)}</td><td style="padding:8px 12px">${p.method||'-'}</td><td style="padding:8px 12px;color:var(--muted);min-width:140px;white-space:normal;overflow-wrap:anywhere">${p.notes||'-'}</td><td style="padding:8px 12px"><button class="btn btn-ghost btn-sm" onclick="editPayment('${p.id}')">✏️</button></td></tr>`).join('')}</tbody></table></div>`:''}
+    ${cexps.length?`<h4 style="margin:16px 0 10px;color:var(--navy)">المصاريف (${cexps.length})</h4><div class="table-wrap"><table style="width:100%;font-size:.88rem;border-collapse:collapse"><thead><tr style="background:var(--navy);color:white"><th style="padding:8px 12px">التاريخ</th><th style="padding:8px 12px">البيان</th><th style="padding:8px 12px">المبلغ</th><th style="padding:8px 12px">النوع</th></tr></thead><tbody>${cexps.map(e=>`<tr style="border-bottom:1px solid #eef2f7"><td style="padding:8px 12px">${dateStr(e.date)}</td><td style="padding:8px 12px">${e.desc}</td><td style="padding:8px 12px;font-weight:700;color:var(--red)">${egp(e.amount)}</td><td style="padding:8px 12px">${e.type||'-'}</td></tr>`).join('')}</tbody></table></div>`:''}
   `;
   openModal('modal-client-detail');
 }
@@ -2680,7 +2681,7 @@ function renderPartnersReport(){
         </label>
       </div>
     </div>
-    ${hideDetail ? '' : `<div class="detail-section" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px">
+    ${hideDetail ? '' : `<div class="detail-section" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:20px">
       ${partnerData.map((p,i)=>{
         const colors=PARTNER_COLORS;
         let sorted=[...p.profits].sort((a,b)=>new Date(b.date)-new Date(a.date));
@@ -2693,13 +2694,13 @@ function renderPartnersReport(){
           const cl=clients.find(c=>c.id===pr.clientId);
           const clientTag=cl?'<span class="badge badge-blue" style="font-size:.65rem;margin-right:4px">'+cl.id+'</span> <small>'+cl.name+'</small>':'';
           return '<tr style="border-bottom:1px solid #eef2f7">'+
-            '<td style="padding:7px 12px;color:var(--muted);font-size:.8rem">'+dateStr(pr.date)+'</td>'+
-            '<td style="padding:7px 12px;font-weight:700;color:'+colors[i%colors.length]+'">'+egp(pr.amount)+'</td>'+
-            '<td style="padding:7px 12px;color:var(--muted);font-size:.82rem">'+clientTag+'<br>'+(pr.notes||'-')+'</td>'+
-            '<td style="padding:7px 12px"><div style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" onclick="editProfit(\''+pr.id+'\')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteProfit(\''+pr.id+'\')">🗑</button></div></td>'+
+            '<td style="padding:7px 12px;color:var(--muted);font-size:.8rem;white-space:nowrap">'+dateStr(pr.date)+'</td>'+
+            '<td style="padding:7px 12px;font-weight:700;white-space:nowrap;color:'+colors[i%colors.length]+'">'+egp(pr.amount)+'</td>'+
+            '<td style="padding:7px 12px;color:var(--muted);font-size:.82rem;min-width:140px;white-space:normal;overflow-wrap:anywhere;word-break:break-word">'+clientTag+'<br>'+(pr.notes||'-')+'</td>'+
+            '<td style="padding:7px 12px;white-space:nowrap"><div style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" onclick="editProfit(\''+pr.id+'\')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteProfit(\''+pr.id+'\')">🗑</button></div></td>'+
           '</tr>';
         }).join('');
-        return '<div class="card"><div class="card-header" style="background:linear-gradient(to left,'+colors[i%colors.length]+'22,#fff)"><h2 style="color:'+colors[i%colors.length]+'">'+p.name+'</h2><span style="font-weight:800;color:'+colors[i%colors.length]+'">'+egp(p.total)+'</span></div><div class="card-body" style="padding:0">'+(sorted.length>0?'<table style="width:100%;font-size:.85rem;border-collapse:collapse"><thead><tr style="background:#f5f8ff"><th style="padding:8px 12px;text-align:right">التاريخ</th><th style="padding:8px 12px;text-align:right">المبلغ</th><th style="padding:8px 12px;text-align:right">ملاحظات / عميل</th><th style="padding:8px 12px;text-align:right">إجراء</th></tr></thead><tbody>'+rows+'</tbody></table>':'<div class="empty" style="padding:24px;font-size:.85rem">'+(detailQ?'لا توجد نتائج للبحث':'لا توجد سحوبات')+'</div>')+'</div></div>';
+        return '<div class="card"><div class="card-header" style="background:linear-gradient(to left,'+colors[i%colors.length]+'22,#fff)"><h2 style="color:'+colors[i%colors.length]+'">'+p.name+'</h2><span style="font-weight:800;color:'+colors[i%colors.length]+'">'+egp(p.total)+'</span></div><div class="card-body" style="padding:0">'+(sorted.length>0?'<div class="table-wrap"><table style="width:100%;font-size:.85rem;border-collapse:collapse"><thead><tr style="background:#f5f8ff"><th style="padding:8px 12px;text-align:right">التاريخ</th><th style="padding:8px 12px;text-align:right">المبلغ</th><th style="padding:8px 12px;text-align:right">ملاحظات / عميل</th><th style="padding:8px 12px;text-align:right">إجراء</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty" style="padding:24px;font-size:.85rem">'+(detailQ?'لا توجد نتائج للبحث':'لا توجد سحوبات')+'</div>')+'</div></div>';
       }).join('')}
     </div>`}
   `;
