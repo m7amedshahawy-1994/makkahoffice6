@@ -305,8 +305,8 @@
     .menu-btn { display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.25); color:#fff; border-radius:10px; font-size:1.3rem; cursor:pointer; }
 
     /* القائمة الجانبية */
-    nav { position:fixed; top:0; bottom:0; right:0; width:min(290px,82vw); flex-direction:column; gap:0; padding:0; overflow-x:hidden; overflow-y:auto; border-bottom:none; border-left:1px solid var(--border); z-index:300; transform:translateX(100%); transition:transform .25s ease; box-shadow:none; }
-    nav.open { transform:none; box-shadow:-8px 0 30px rgba(10,25,50,.3); }
+    nav { position:fixed; top:0; bottom:0; right:0; width:min(290px,82vw); flex-direction:column; gap:0; padding:0; overflow-x:hidden; overflow-y:auto; border-bottom:none; border-left:1px solid var(--border); z-index:300; transform:translateX(100%); visibility:hidden; transition:transform .25s ease, visibility 0s linear .25s; box-shadow:none; }
+    nav.open { transform:none; visibility:visible; transition:transform .25s ease, visibility 0s; box-shadow:-8px 0 30px rgba(10,25,50,.3); }
     .nav-head { display:flex; align-items:center; justify-content:space-between; padding:16px 18px; background:linear-gradient(135deg,var(--navy),var(--navy2)); color:#fff; font-weight:800; font-size:1.05rem; flex-shrink:0; }
     nav .nav-close { background:rgba(255,255,255,.15); color:#fff; border:none; border-radius:8px; width:34px; height:34px; padding:0; font-size:1rem; border-bottom:none; }
     nav button { width:100%; text-align:right; padding:15px 20px; border-bottom:1px solid #eef2f7; border-right:4px solid transparent; white-space:normal; }
@@ -1409,8 +1409,14 @@ function showPage(id, btn) {
   document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
   if(btn) btn.classList.add('active');
-  if(id==='settings') loadSettingsForm();
-  renderAll();
+  try {
+    if(id==='settings') loadSettingsForm();
+    renderAll();
+  } catch(err) {
+    console.error(err);
+    showUndoToast('⚠️ حصل خطأ أثناء عرض الصفحة: ' + (err && err.message ? err.message : err));
+  }
+  closeNav();
 }
 
 // ═══════════════ MODAL ═══════════════
